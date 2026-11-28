@@ -26,7 +26,9 @@ function jsonResponse(payload: Record<string, unknown>, status: number): Respons
 
 function readEnv(key: string): string | undefined {
 	const metaEnv = (import.meta.env as Record<string, string | undefined>)[key];
-	const procEnv = typeof process !== 'undefined' ? process.env[key] : undefined;
+	const procEnv = (
+		globalThis as { process?: { env?: Record<string, string | undefined> } }
+	).process?.env?.[key];
 	return (metaEnv || procEnv)?.trim() || undefined;
 }
 

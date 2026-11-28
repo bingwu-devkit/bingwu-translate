@@ -66,7 +66,7 @@ async function copyText(text: string): Promise<boolean> {
 	}
 }
 
-export function initTranslator(): void {
+function queryElements() {
 	const sourcePane = document.getElementById('source-pane');
 	const sourceInput = document.getElementById('source-input') as HTMLTextAreaElement | null;
 	const clearBtn = document.getElementById('clear-btn') as HTMLButtonElement | null;
@@ -123,8 +123,70 @@ export function initTranslator(): void {
 		!langSelect ||
 		!styleSelect
 	) {
-		return;
+		return null;
 	}
+
+	return {
+		sourcePane,
+		sourceInput,
+		clearBtn,
+		charCountEl,
+		focusHintEl,
+		outputPane,
+		outputScroll,
+		outputEmpty,
+		outputWrap,
+		outputTextEl,
+		streamCaret,
+		outputError,
+		outputErrorMsg,
+		retryBtn,
+		copyBtn,
+		copyLabel,
+		copyIconDefault,
+		copyIconDone,
+		statusDot,
+		statusBadge,
+		outputMeta,
+		latencyMeta,
+		networkStatus,
+		langSelect,
+		styleSelect,
+		themeButtons,
+	};
+}
+
+export function initTranslator(): void {
+	const elements = queryElements();
+	if (!elements) return;
+
+	const {
+		sourcePane,
+		sourceInput,
+		clearBtn,
+		charCountEl,
+		focusHintEl,
+		outputScroll,
+		outputEmpty,
+		outputWrap,
+		outputTextEl,
+		streamCaret,
+		outputError,
+		outputErrorMsg,
+		retryBtn,
+		copyBtn,
+		copyLabel,
+		copyIconDefault,
+		copyIconDone,
+		statusDot,
+		statusBadge,
+		outputMeta,
+		latencyMeta,
+		networkStatus,
+		langSelect,
+		styleSelect,
+		themeButtons,
+	} = elements;
 
 	// Update platform-specific shortcut hints (⌘ on macOS, Ctrl on Windows/Linux)
 	const isMac = isMacPlatform();
