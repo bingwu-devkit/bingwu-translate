@@ -1,11 +1,428 @@
 ---
-import Welcome from '../components/Welcome.astro';
 import Layout from '../layouts/Layout.astro';
-
-// Welcome to Astro! Wondering what to do next? Check out the Astro documentation at https://docs.astro.build
-// Don't want to use any of this? Delete everything in this file, the `assets`, `components`, and `layouts` directories, and start fresh.
+import { MAX_CHARS, TARGET_LANGUAGES, TRANSLATION_STYLES } from '../lib/translate-config';
 ---
 
-<Layout>
-	<Welcome />
+<Layout title="Bingwu Translate" description="极简、极速、零摩擦的 AI 流式翻译工作台">
+	<div class="min-h-[100dvh] flex flex-col bg-canvas text-ink">
+		{/* Top Minimal Vercel-style Header Bar */}
+		<header class="sticky top-0 z-30 h-14 border-b border-hairline bg-canvas/90 backdrop-blur-md">
+			<div class="mx-auto flex h-full max-w-[960px] items-center justify-between gap-3 px-3 sm:px-6">
+				{/* Brand Wordmark */}
+				<div class="flex min-w-0 items-center gap-2.5">
+					<span
+						class="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-[5px] bg-primary text-on-primary"
+						aria-hidden="true"
+					>
+						<svg class="h-3.5 w-3.5" viewBox="0 0 16 16" fill="none">
+							<path
+								d="M8 2.25L13.75 12.5H2.25L8 2.25Z"
+								stroke="currentColor"
+								stroke-width="1.5"
+								stroke-linejoin="round"
+							/>
+							<path
+								d="M5.4 9.75H10.6"
+								stroke="currentColor"
+								stroke-width="1.35"
+								stroke-linecap="round"
+							/>
+						</svg>
+					</span>
+					<span class="truncate text-[14px] font-semibold tracking-[-0.025em] text-ink">
+						Bingwu Translate
+					</span>
+					<span
+						class="hidden rounded-[4px] border border-hairline bg-surface px-1.5 py-0.5 font-mono text-[10px] font-medium uppercase tracking-[0.04em] text-mute sm:inline-block"
+					>
+						FAST
+					</span>
+				</div>
+
+				{/* Right Controls: Target Language, Style, Theme */}
+				<div class="flex items-center gap-2">
+					{/* Target Language Selector */}
+					<div class="relative flex items-center">
+						<label for="target-lang" class="sr-only">目标语种</label>
+						<select
+							id="target-lang"
+							aria-label="目标语种"
+							class="geist-select max-w-[116px] sm:max-w-none"
+						>
+							{
+								TARGET_LANGUAGES.map((lang) => (
+									<option value={lang.id}>{lang.label}</option>
+								))
+							}
+						</select>
+						<svg
+							class="pointer-events-none absolute right-2 h-3.5 w-3.5 text-mute"
+							viewBox="0 0 16 16"
+							fill="none"
+							aria-hidden="true"
+						>
+							<path
+								d="M4.5 6.25L8 9.75L11.5 6.25"
+								stroke="currentColor"
+								stroke-width="1.4"
+								stroke-linecap="round"
+								stroke-linejoin="round"
+							/>
+						</svg>
+					</div>
+
+					{/* Style Selector */}
+					<div class="relative flex items-center">
+						<label for="translation-style" class="sr-only">翻译风格</label>
+						<select id="translation-style" aria-label="翻译风格" class="geist-select">
+							{
+								TRANSLATION_STYLES.map((style) => (
+									<option value={style.id}>{style.label}</option>
+								))
+							}
+						</select>
+						<svg
+							class="pointer-events-none absolute right-2 h-3.5 w-3.5 text-mute"
+							viewBox="0 0 16 16"
+							fill="none"
+							aria-hidden="true"
+						>
+							<path
+								d="M4.5 6.25L8 9.75L11.5 6.25"
+								stroke="currentColor"
+								stroke-width="1.4"
+								stroke-linecap="round"
+								stroke-linejoin="round"
+							/>
+						</svg>
+					</div>
+
+					<span class="hidden h-4 w-px bg-hairline sm:inline-block" aria-hidden="true"></span>
+
+					{/* 3-State Segmented Theme Switcher (System / Light / Dark) */}
+					<div
+						class="geist-theme-switch"
+						role="group"
+						aria-label="主题模式切换"
+					>
+						<button
+							type="button"
+							class="geist-theme-btn"
+							data-theme-choice="system"
+							aria-label="跟随系统主题"
+							aria-pressed="true"
+							title="跟随系统"
+						>
+							<svg class="h-3.5 w-3.5" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+								<rect
+									x="2"
+									y="2.75"
+									width="12"
+									height="8.25"
+									rx="1.5"
+									stroke="currentColor"
+									stroke-width="1.35"
+								/>
+								<path
+									d="M5.5 13.5H10.5M8 11V13.5"
+									stroke="currentColor"
+									stroke-width="1.35"
+									stroke-linecap="round"
+								/>
+							</svg>
+						</button>
+						<button
+							type="button"
+							class="geist-theme-btn"
+							data-theme-choice="light"
+							aria-label="浅色模式"
+							aria-pressed="false"
+							title="浅色模式"
+						>
+							<svg class="h-3.5 w-3.5" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+								<circle cx="8" cy="8" r="2.6" stroke="currentColor" stroke-width="1.35" />
+								<path
+									d="M8 1.75V3.1M8 12.9V14.25M1.75 8H3.1M12.9 8H14.25M3.58 3.58L4.54 4.54M11.46 11.46L12.42 12.42M12.42 3.58L11.46 4.54M4.54 11.46L3.58 12.42"
+									stroke="currentColor"
+									stroke-width="1.35"
+									stroke-linecap="round"
+								/>
+							</svg>
+						</button>
+						<button
+							type="button"
+							class="geist-theme-btn"
+							data-theme-choice="dark"
+							aria-label="深色模式"
+							aria-pressed="false"
+							title="深色模式"
+						>
+							<svg class="h-3.5 w-3.5" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+								<path
+									d="M13.1 9.65A5.3 5.3 0 0 1 6.35 2.9a5.5 5.5 0 1 0 6.75 6.75Z"
+									stroke="currentColor"
+									stroke-width="1.35"
+									stroke-linejoin="round"
+								/>
+							</svg>
+						</button>
+					</div>
+				</div>
+			</div>
+		</header>
+
+		{/* Main Dual-Pane Hairline Grid Workspace */}
+		<main class="flex flex-1 flex-col items-center justify-start px-3 py-4 sm:justify-center sm:px-6 sm:py-8">
+			<section
+				aria-label="翻译工作区"
+				class="relative w-full max-w-[960px] border border-hairline bg-surface"
+			>
+				{/* Signature Vercel Geist Grid Crosshairs (+) */}
+				<span class="geist-crosshair -top-[6px] -left-[6px]" aria-hidden="true"></span>
+				<span class="geist-crosshair -top-[6px] -right-[6px]" aria-hidden="true"></span>
+				<span class="geist-crosshair -bottom-[6px] -left-[6px]" aria-hidden="true"></span>
+				<span class="geist-crosshair -bottom-[6px] -right-[6px]" aria-hidden="true"></span>
+				<span
+					class="geist-crosshair hidden -top-[6px] left-1/2 -translate-x-1/2 sm:block"
+					aria-hidden="true"
+				></span>
+				<span
+					class="geist-crosshair hidden -bottom-[6px] left-1/2 -translate-x-1/2 sm:block"
+					aria-hidden="true"
+				></span>
+
+				<div class="grid grid-cols-1 divide-y divide-hairline sm:grid-cols-2 sm:divide-x sm:divide-y-0">
+					{/* Left Pane: Source Input */}
+					<div
+						id="source-pane"
+						data-invalid="false"
+						class="translator-pane flex min-h-[240px] flex-col sm:h-[clamp(440px,calc(100dvh-188px),680px)]"
+					>
+						<div
+							class="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-hairline bg-canvas/55 px-4"
+						>
+							<div class="flex items-center gap-2">
+								<span class="font-mono text-[11px] font-medium uppercase tracking-[0.06em] text-mute">
+									SOURCE
+								</span>
+								<span
+									id="focus-hint"
+									class="hidden items-center gap-1 text-[11px] text-faint transition-opacity duration-150 sm:inline-flex"
+								>
+									<span>按</span>
+									<kbd class="geist-kbd">/</kbd>
+									<span>定位</span>
+								</span>
+							</div>
+
+							<button
+								id="clear-btn"
+								type="button"
+								class="geist-btn hidden"
+								aria-label="清空原文与译文"
+								title="清空 (Esc)"
+							>
+								<svg class="h-3.5 w-3.5" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+									<path
+										d="M4.25 4.25L11.75 11.75M11.75 4.25L4.25 11.75"
+										stroke="currentColor"
+										stroke-width="1.4"
+										stroke-linecap="round"
+									/>
+								</svg>
+								<span>清空</span>
+							</button>
+						</div>
+
+						<label for="source-input" class="sr-only">输入待翻译文本</label>
+						<textarea
+							id="source-input"
+							autofocus
+							spellcheck="false"
+							autocomplete="off"
+							placeholder="粘贴文本立即翻译，或直接输入…"
+							class="geist-scroll flex-1 w-full resize-none bg-transparent px-4 py-4 text-[15px] leading-[1.72] text-ink placeholder:text-faint focus:outline-none sm:px-5 sm:py-5"
+						></textarea>
+
+						<div
+							class="flex h-10 shrink-0 items-center justify-between gap-2 border-t border-hairline bg-canvas/35 px-4 font-mono text-[11px] text-mute"
+						>
+							<span id="char-count" class="tabular-nums">
+								0 / {MAX_CHARS.toLocaleString()}
+							</span>
+							<span class="inline-flex items-center gap-1.5 text-faint">
+								<span data-mod-label data-mac="⌘V" data-win="Ctrl+V">Ctrl+V</span>
+								<span class="font-sans">即时触发</span>
+							</span>
+						</div>
+					</div>
+
+					{/* Right Pane: Streaming Translation Output */}
+					<div
+						id="output-pane"
+						class="translator-pane flex min-h-[250px] flex-col sm:h-[clamp(440px,calc(100dvh-188px),680px)]"
+					>
+						<div
+							class="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-hairline bg-canvas/55 px-4"
+						>
+							<div class="flex min-w-0 items-center gap-2">
+								<span
+									id="status-dot"
+									class="inline-block h-1.5 w-1.5 rounded-full bg-hairline-strong"
+									aria-hidden="true"
+								></span>
+								<span class="font-mono text-[11px] font-medium uppercase tracking-[0.06em] text-mute">
+									TRANSLATION
+								</span>
+								<span id="status-badge" class="truncate font-mono text-[11px] text-mute">
+									AUTO · STD
+								</span>
+							</div>
+
+							<button
+								id="copy-btn"
+								type="button"
+								class="geist-btn hidden"
+								aria-label="复制译文"
+								title="复制译文"
+							>
+								<svg
+									id="copy-icon-default"
+									class="h-3.5 w-3.5"
+									viewBox="0 0 16 16"
+									fill="none"
+									aria-hidden="true"
+								>
+									<rect
+										x="5.5"
+										y="5.5"
+										width="8"
+										height="8"
+										rx="1.5"
+										stroke="currentColor"
+										stroke-width="1.35"
+									/>
+									<path
+										d="M10.5 5.5V4A1.5 1.5 0 0 0 9 2.5H4A1.5 1.5 0 0 0 2.5 4V9A1.5 1.5 0 0 0 4 10.5H5.5"
+										stroke="currentColor"
+										stroke-width="1.35"
+									/>
+								</svg>
+								<svg
+									id="copy-icon-done"
+									class="hidden h-3.5 w-3.5 text-accent"
+									viewBox="0 0 16 16"
+									fill="none"
+									aria-hidden="true"
+								>
+									<path
+										d="M3.5 8.5L6.5 11.5L12.5 4.75"
+										stroke="currentColor"
+										stroke-width="1.6"
+										stroke-linecap="round"
+										stroke-linejoin="round"
+									/>
+								</svg>
+								<span id="copy-label">复制</span>
+							</button>
+						</div>
+
+						<div
+							id="output-scroll"
+							class="geist-scroll relative flex-1 overflow-y-auto px-4 py-4 sm:px-5 sm:py-5"
+							aria-live="polite"
+						>
+							{/* Empty Placeholder */}
+							<div
+								id="output-empty"
+								class="flex h-full min-h-[160px] flex-col justify-between text-faint select-none"
+							>
+								<p class="text-[15px] leading-[1.72]">译文将在此实时流式呈现</p>
+								<p class="font-mono text-[11px] uppercase tracking-[0.06em] text-faint/80">
+									WAITING FOR INPUT
+								</p>
+							</div>
+
+							{/* Streaming Output Text + Inline Blinking Caret */}
+							<div
+								id="output-wrap"
+								class="hidden whitespace-pre-wrap break-words text-[15px] leading-[1.72] text-ink select-text"
+							>
+								<span id="output-text"></span><span
+									id="stream-caret"
+									class="geist-caret hidden"
+									aria-hidden="true"
+								></span>
+							</div>
+
+							{/* Gentle Error State */}
+							<div
+								id="output-error"
+								role="alert"
+								class="mt-3 hidden rounded-[6px] border border-[var(--error-border)] bg-[var(--error-soft)] p-3.5"
+							>
+								<div class="flex items-start justify-between gap-3">
+									<p id="output-error-msg" class="text-[13px] leading-[1.6] text-error"></p>
+									<button id="retry-btn" type="button" class="geist-btn shrink-0">
+										重试
+									</button>
+								</div>
+							</div>
+						</div>
+
+						<div
+							class="flex h-10 shrink-0 items-center justify-between gap-2 border-t border-hairline bg-canvas/35 px-4 font-mono text-[11px] text-mute"
+						>
+							<span id="output-meta" class="tabular-nums">AUTO · STD</span>
+							<span id="latency-meta" class="tabular-nums text-faint">READY</span>
+						</div>
+					</div>
+				</div>
+			</section>
+
+			{/* Compact Shortcut Reference Strip */}
+			<footer
+				class="mt-3 flex w-full max-w-[960px] flex-wrap items-center justify-between gap-x-4 gap-y-2 px-1 text-[11px] text-mute"
+			>
+				<div class="flex flex-wrap items-center gap-x-4 gap-y-1.5">
+					<span class="inline-flex items-center gap-1.5">
+						<kbd class="geist-kbd">/</kbd>
+						<span class="text-faint">或</span>
+						<kbd class="geist-kbd" data-mod-label data-mac="⌘K" data-win="Ctrl+K">Ctrl+K</kbd>
+						<span>聚焦输入</span>
+					</span>
+					<span class="inline-flex items-center gap-1.5">
+						<kbd class="geist-kbd">Esc</kbd>
+						<span>清空重置</span>
+					</span>
+					<span class="inline-flex items-center gap-1.5">
+						<kbd class="geist-kbd" data-mod-label data-mac="⌘⇧C" data-win="Ctrl+Shift+C">
+							Ctrl+Shift+C
+						</kbd>
+						<span>复制译文</span>
+					</span>
+					<span class="inline-flex items-center gap-1.5">
+						<kbd class="geist-kbd" data-mod-label data-mac="⌘↵" data-win="Ctrl+↵">Ctrl+↵</kbd>
+						<span>立即重译</span>
+					</span>
+				</div>
+
+				<div class="flex items-center gap-2 font-mono text-[11px]">
+					<span
+						id="network-status"
+						class="hidden rounded-[4px] border border-[var(--error-border)] bg-[var(--error-soft)] px-1.5 py-0.5 text-[10px] font-medium text-error"
+					>
+						OFFLINE
+					</span>
+					<span class="text-faint">DEEPSEEK · SSE</span>
+				</div>
+			</footer>
+		</main>
+	</div>
+
+	<script>
+		import { initTranslator } from '../scripts/translator';
+
+		initTranslator();
+	</script>
 </Layout>

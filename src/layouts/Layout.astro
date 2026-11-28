@@ -1,23 +1,76 @@
+---
+import '@fontsource-variable/geist';
+import '@fontsource-variable/geist-mono';
+import '../styles/global.css';
+
+interface Props {
+	title?: string;
+	description?: string;
+}
+
+const {
+	title = 'Bingwu Translate',
+	description = '面向高频效率用户的极致首屏、零摩擦 AI 流式翻译工具',
+} = Astro.props;
+---
+
 <!doctype html>
-<html lang="en">
+<html lang="zh-CN">
 	<head>
 		<meta charset="utf-8" />
-		<meta name="viewport" content="width=device-width" />
+		<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+		<meta name="description" content={description} />
+		<meta name="theme-color" content="#fafafa" id="meta-theme-color" />
+		<meta name="apple-mobile-web-app-capable" content="yes" />
+		<meta name="apple-mobile-web-app-status-bar-style" content="default" />
+		<meta name="apple-mobile-web-app-title" content="Bingwu Translate" />
+		<link rel="manifest" href="/manifest.webmanifest" />
 		<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-		<link rel="icon" href="/favicon.ico" />
-		<meta name="generator" content={Astro.generator} />
-		<title>Astro Basics</title>
+		<link rel="apple-touch-icon" href="/icon.svg" />
+		<title>{title}</title>
+
+		{/* Inline synchronous anti-FOUC theme bootstrap */}
+		<script is:inline>
+			(function () {
+				var STORAGE_KEY = 'bw-theme';
+				var stored = null;
+				try {
+					stored = localStorage.getItem(STORAGE_KEY);
+				} catch (_) {}
+				var pref = stored === 'light' || stored === 'dark' || stored === 'system' ? stored : 'system';
+				var mql = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)');
+				var isDark = pref === 'dark' || (pref === 'system' && mql && mql.matches);
+				var root = document.documentElement;
+				root.classList.toggle('dark', Boolean(isDark));
+				root.dataset.themePref = pref;
+				var meta = document.getElementById('meta-theme-color');
+				if (meta) {
+					meta.setAttribute('content', isDark ? '#000000' : '#fafafa');
+				}
+			})();
+		</script>
 	</head>
-	<body>
+	<body class="bg-canvas text-ink selection:bg-accent/20">
 		<slot />
+
+		{/* Unregister any previously installed legacy Service Worker and clear its caches */}
+		<script is:inline>
+			if ('serviceWorker' in navigator) {
+				navigator.serviceWorker.getRegistrations().then(function (registrations) {
+					registrations.forEach(function (reg) {
+						reg.unregister();
+					});
+				});
+			}
+			if ('caches' in window) {
+				caches.keys().then(function (keys) {
+					keys.forEach(function (key) {
+						if (key.indexOf('bw-translate-') === 0) {
+							caches.delete(key);
+						}
+					});
+				});
+			}
+		</script>
 	</body>
 </html>
-
-<style>
-	html,
-	body {
-		margin: 0;
-		width: 100%;
-		height: 100%;
-	}
-</style>
