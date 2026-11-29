@@ -133,7 +133,7 @@ body {
 /* ==========================================================================
    Vercel Geist Architectural Details
    ========================================================================== */
-
+@layer components {
 /* Hairline grid frame crosshair markers (+) */
 .geist-crosshair {
 	position: absolute;
@@ -247,6 +247,119 @@ body {
 .geist-select:focus-visible {
 	outline: 2px solid var(--accent);
 	outline-offset: 1px;
+}
+
+.geist-select:disabled {
+	opacity: 0.45;
+	cursor: not-allowed;
+	background-color: var(--surface-subtle);
+}
+
+.geist-select:disabled:hover {
+	border-color: var(--hairline);
+	background-color: var(--surface-subtle);
+}
+
+/* Segmented control for Image Translate / OCR mode */
+.geist-segmented {
+	display: inline-flex;
+	align-items: center;
+	padding: 2px;
+	height: 26px;
+	border-radius: 6px;
+	border: 1px solid var(--hairline);
+	background-color: var(--surface);
+}
+
+.geist-segmented-btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	height: 20px;
+	padding: 0 8px;
+	border-radius: 4px;
+	border: none;
+	background: transparent;
+	color: var(--mute);
+	font-size: 11px;
+	font-weight: 500;
+	line-height: 1;
+	white-space: nowrap;
+	cursor: pointer;
+	user-select: none;
+	transition:
+		background-color 140ms ease,
+		color 140ms ease;
+}
+
+.geist-segmented-btn:hover {
+	color: var(--ink);
+}
+
+.geist-segmented-btn[aria-pressed="true"] {
+	background-color: var(--primary);
+	color: var(--on-primary);
+}
+
+.geist-segmented-btn:focus-visible {
+	outline: 2px solid var(--accent);
+	outline-offset: 1px;
+}
+
+/* Compact switch pill for OCR rich layout toggle */
+.geist-pill-toggle {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	height: 22px;
+	padding: 0 8px;
+	border-radius: 9999px;
+	border: 1px solid var(--hairline);
+	background-color: var(--surface);
+	color: var(--mute);
+	font-family: var(--font-sans);
+	font-size: 11px;
+	font-weight: 500;
+	line-height: 1;
+	cursor: pointer;
+	user-select: none;
+	transition:
+		border-color 140ms ease,
+		background-color 140ms ease,
+		color 140ms ease;
+}
+
+.geist-pill-toggle:hover {
+	border-color: var(--hairline-strong);
+	color: var(--ink);
+}
+
+.geist-pill-toggle[aria-checked="true"] {
+	border-color: var(--accent);
+	background-color: var(--accent-soft);
+	color: var(--accent);
+}
+
+.geist-pill-toggle:focus-visible {
+	outline: 2px solid var(--accent);
+	outline-offset: 1px;
+}
+
+.geist-pill-dot {
+	width: 6px;
+	height: 6px;
+	border-radius: 9999px;
+	background-color: var(--hairline-strong);
+	transition: background-color 140ms ease;
+}
+
+.geist-pill-toggle[aria-checked="true"] .geist-pill-dot {
+	background-color: var(--accent);
+}
+
+/* Drag-and-drop highlight state */
+#workspace-card[data-dragging="true"] {
+	border-color: var(--accent);
 }
 
 /* Segmented theme toggle */
@@ -370,4 +483,5 @@ body {
 /* Active pane hairline when over limit */
 .translator-pane[data-invalid="true"]::before {
 	background-color: var(--error);
+}
 }

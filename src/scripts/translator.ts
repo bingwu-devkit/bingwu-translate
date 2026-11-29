@@ -1,19 +1,32 @@
 import {
+	formatByteSize,
+	prepareImageForUpload,
+	type PreparedImage,
+} from '../lib/image-utils';
+import {
 	MAX_CHARS,
 	TARGET_LANGUAGES,
 	TRANSLATION_STYLES,
+	normalizeImageActionMode,
+	normalizeOcrPurpose,
 	normalizeStyle,
 	normalizeTargetLang,
+	type ImageActionMode,
+	type OcrPurpose,
 	type TargetLangId,
 	type TranslationStyleId,
 } from '../lib/translate-config';
 
 type ThemePref = 'system' | 'light' | 'dark';
+type WorkspaceMode = 'text' | 'image';
+type CompletedKind = 'text' | 'image-translate' | 'image-ocr' | null;
 
 const STORAGE_KEYS = {
 	theme: 'bw-theme',
 	lang: 'bw-target-lang',
 	style: 'bw-style',
+	imageMode: 'bw-image-mode',
+	ocrPurpose: 'bw-ocr-purpose',
 } as const;
 
 const DEBOUNCE_MS = 400;
@@ -66,22 +79,65 @@ async function copyText(text: string): Promise<boolean> {
 	}
 }
 
+function extractImageFromClipboard(clipboardData: DataTransfer | null): File | null {
+	if (!clipboardData) return null;
+	if (clipboardData.items) {
+		for (const item of Array.from(clipboardData.items)) {
+			if (item.kind === 'file' && item.type.startsWith('image/')) {
+				const file = item.getAsFile();
+				if (file) return file;
+			}
+		}
+	}
+	if (clipboardData.files) {
+		for (const file of Array.from(clipboardData.files)) {
+			if (file.type.startsWith('image/')) {
+				return file;
+			}
+		}
+	}
+	return null;
+}
+
 function queryElements() {
+	const workspaceCard = document.getElementById('workspace-card');
+	const dropOverlay = document.getElementById('drop-overlay');
+
 	const sourcePane = document.getElementById('source-pane');
+	const sourcePaneLabel = document.getElementById('source-pane-label');
 	const sourceInput = document.getElementById('source-input') as HTMLTextAreaElement | null;
+	const imagePreviewWrap = document.getElementById('image-preview-wrap');
+	const sourceImagePreview = document.getElementById(
+		'source-image-preview',
+	) as HTMLImageElement | null;
+	const imageFileInput = document.getElementById('image-file-input') as HTMLInputElement | null;
+	const uploadImageBtn = document.getElementById('upload-image-btn') as HTMLButtonElement | null;
+	const uploadImageLabel = document.getElementById('upload-image-label');
 	const clearBtn = document.getElementById('clear-btn') as HTMLButtonElement | null;
 	const charCountEl = document.getElementById('char-count');
 	const focusHintEl = document.getElementById('focus-hint');
+	const sourceFooterHintText = document.getElementById('source-footer-hint-text');
 
 	const outputPane = document.getElementById('output-pane');
+	const outputTitleText = document.getElementById('output-title-text');
+	const imageModeSwitch = document.getElementById('image-mode-switch');
+	const imageModeButtons = Array.from(
+		document.querySelectorAll<HTMLButtonElement>('[data-image-mode]'),
+	);
 	const outputScroll = document.getElementById('output-scroll');
 	const outputEmpty = document.getElementById('output-empty');
+	const outputEmptyMsg = document.getElementById('output-empty-msg');
+	const ocrLoading = document.getElementById('ocr-loading');
+	const ocrLoadingText = document.getElementById('ocr-loading-text');
 	const outputWrap = document.getElementById('output-wrap');
 	const outputTextEl = document.getElementById('output-text');
 	const streamCaret = document.getElementById('stream-caret');
 	const outputError = document.getElementById('output-error');
 	const outputErrorMsg = document.getElementById('output-error-msg');
 	const retryBtn = document.getElementById('retry-btn') as HTMLButtonElement | null;
+	const sendToTranslateBtn = document.getElementById(
+		'send-to-translate-btn',
+	) as HTMLButtonElement | null;
 	const copyBtn = document.getElementById('copy-btn') as HTMLButtonElement | null;
 	const copyLabel = document.getElementById('copy-label');
 	const copyIconDefault = document.getElementById('copy-icon-default');
@@ -89,6 +145,7 @@ function queryElements() {
 	const statusDot = document.getElementById('status-dot');
 	const statusBadge = document.getElementById('status-badge');
 	const outputMeta = document.getElementById('output-meta');
+	const ocrLayoutToggle = document.getElementById('ocr-layout-toggle') as HTMLButtonElement | null;
 	const latencyMeta = document.getElementById('latency-meta');
 	const networkStatus = document.getElementById('network-status');
 
@@ -99,19 +156,34 @@ function queryElements() {
 	);
 
 	if (
-		!sourceInput ||
+		!workspaceCard ||
+		!dropOverlay ||
 		!sourcePane ||
+		!sourcePaneLabel ||
+		!sourceInput ||
+		!imagePreviewWrap ||
+		!sourceImagePreview ||
+		!imageFileInput ||
+		!uploadImageBtn ||
+		!uploadImageLabel ||
 		!clearBtn ||
 		!charCountEl ||
+		!sourceFooterHintText ||
 		!outputPane ||
+		!outputTitleText ||
+		!imageModeSwitch ||
 		!outputScroll ||
 		!outputEmpty ||
+		!outputEmptyMsg ||
+		!ocrLoading ||
+		!ocrLoadingText ||
 		!outputWrap ||
 		!outputTextEl ||
 		!streamCaret ||
 		!outputError ||
 		!outputErrorMsg ||
 		!retryBtn ||
+		!sendToTranslateBtn ||
 		!copyBtn ||
 		!copyLabel ||
 		!copyIconDefault ||
@@ -119,6 +191,7 @@ function queryElements() {
 		!statusDot ||
 		!statusBadge ||
 		!outputMeta ||
+		!ocrLayoutToggle ||
 		!latencyMeta ||
 		!langSelect ||
 		!styleSelect
@@ -127,20 +200,36 @@ function queryElements() {
 	}
 
 	return {
+		workspaceCard,
+		dropOverlay,
 		sourcePane,
+		sourcePaneLabel,
 		sourceInput,
+		imagePreviewWrap,
+		sourceImagePreview,
+		imageFileInput,
+		uploadImageBtn,
+		uploadImageLabel,
 		clearBtn,
 		charCountEl,
 		focusHintEl,
+		sourceFooterHintText,
 		outputPane,
+		outputTitleText,
+		imageModeSwitch,
+		imageModeButtons,
 		outputScroll,
 		outputEmpty,
+		outputEmptyMsg,
+		ocrLoading,
+		ocrLoadingText,
 		outputWrap,
 		outputTextEl,
 		streamCaret,
 		outputError,
 		outputErrorMsg,
 		retryBtn,
+		sendToTranslateBtn,
 		copyBtn,
 		copyLabel,
 		copyIconDefault,
@@ -148,6 +237,7 @@ function queryElements() {
 		statusDot,
 		statusBadge,
 		outputMeta,
+		ocrLayoutToggle,
 		latencyMeta,
 		networkStatus,
 		langSelect,
@@ -161,19 +251,35 @@ export function initTranslator(): void {
 	if (!elements) return;
 
 	const {
+		workspaceCard,
+		dropOverlay,
 		sourcePane,
+		sourcePaneLabel,
 		sourceInput,
+		imagePreviewWrap,
+		sourceImagePreview,
+		imageFileInput,
+		uploadImageBtn,
+		uploadImageLabel,
 		clearBtn,
 		charCountEl,
 		focusHintEl,
+		sourceFooterHintText,
+		outputTitleText,
+		imageModeSwitch,
+		imageModeButtons,
 		outputScroll,
 		outputEmpty,
+		outputEmptyMsg,
+		ocrLoading,
+		ocrLoadingText,
 		outputWrap,
 		outputTextEl,
 		streamCaret,
 		outputError,
 		outputErrorMsg,
 		retryBtn,
+		sendToTranslateBtn,
 		copyBtn,
 		copyLabel,
 		copyIconDefault,
@@ -181,6 +287,7 @@ export function initTranslator(): void {
 		statusDot,
 		statusBadge,
 		outputMeta,
+		ocrLayoutToggle,
 		latencyMeta,
 		networkStatus,
 		langSelect,
@@ -245,15 +352,31 @@ export function initTranslator(): void {
 	});
 
 	// ------------------------------------------------------------------------
-	// Language & Style Preferences
+	// Preferences & Workspace State
 	// ------------------------------------------------------------------------
 	let targetLang: TargetLangId = normalizeTargetLang(readStorage(STORAGE_KEYS.lang));
 	let translationStyle: TranslationStyleId = normalizeStyle(readStorage(STORAGE_KEYS.style));
+	let imageActionMode: ImageActionMode = normalizeImageActionMode(
+		readStorage(STORAGE_KEYS.imageMode),
+	);
+	let ocrPurpose: OcrPurpose = normalizeOcrPurpose(readStorage(STORAGE_KEYS.ocrPurpose));
 
 	langSelect.value = targetLang;
 	styleSelect.value = translationStyle;
 
-	function getModeTag(): string {
+	let workspaceMode: WorkspaceMode = 'text';
+	let currentImage: PreparedImage | null = null;
+	let activeController: AbortController | null = null;
+	let debounceTimer: number | null = null;
+	let copyResetTimer: number | null = null;
+	let requestSeq = 0;
+	let imageLoadSeq = 0;
+	let currentOutput = '';
+	let lastCompletedKind: CompletedKind = null;
+	let isComposing = false;
+	let pastePending = false;
+
+	function getTranslateModeTag(): string {
 		const langShort =
 			TARGET_LANGUAGES.find((item) => item.id === targetLang)?.short ?? 'AUTO';
 		const styleShort =
@@ -261,38 +384,45 @@ export function initTranslator(): void {
 		return `${langShort} · ${styleShort}`;
 	}
 
-	// ------------------------------------------------------------------------
-	// Translation State & UI Helpers
-	// ------------------------------------------------------------------------
-	let activeController: AbortController | null = null;
-	let debounceTimer: number | null = null;
-	let copyResetTimer: number | null = null;
-	let requestSeq = 0;
-	let currentTranslation = '';
-	let isComposing = false;
-	let pastePending = false;
+	function getOcrModeTag(): string {
+		return ocrPurpose === 'rich_layout_recognition' ? 'OCR · LAYOUT' : 'OCR · TEXT';
+	}
+
+	function getActiveModeTag(): string {
+		if (workspaceMode === 'image' && imageActionMode === 'ocr') {
+			return getOcrModeTag();
+		}
+		return getTranslateModeTag();
+	}
 
 	function setStatus(
 		state: 'idle' | 'loading' | 'streaming' | 'done' | 'error',
 		badgeText?: string,
 	): void {
-		statusDot.className = 'inline-block w-1.5 h-1.5 rounded-full transition-colors';
+		statusDot.className = 'inline-block h-1.5 w-1.5 shrink-0 rounded-full transition-colors';
+		const hideIdleBadgeInImageMode =
+			workspaceMode === 'image' && (state === 'idle' || state === 'done');
+
 		if (state === 'loading' || state === 'streaming') {
 			statusDot.classList.add('geist-dot-active');
-			statusBadge.textContent = badgeText || 'TRANSLATING…';
-			statusBadge.className = 'font-mono text-[11px] text-accent';
+			statusBadge.textContent = badgeText || 'PROCESSING…';
+			statusBadge.className = 'truncate font-mono text-[11px] text-accent';
 		} else if (state === 'error') {
 			statusDot.classList.add('bg-error');
 			statusBadge.textContent = badgeText || 'ERROR';
-			statusBadge.className = 'font-mono text-[11px] text-error';
+			statusBadge.className = 'truncate font-mono text-[11px] text-error';
 		} else if (state === 'done') {
 			statusDot.classList.add('bg-ink');
-			statusBadge.textContent = badgeText || getModeTag();
-			statusBadge.className = 'font-mono text-[11px] text-mute';
+			statusBadge.textContent = hideIdleBadgeInImageMode ? '' : badgeText || getActiveModeTag();
+			statusBadge.className = hideIdleBadgeInImageMode
+				? 'hidden'
+				: 'truncate font-mono text-[11px] text-mute';
 		} else {
 			statusDot.classList.add('bg-hairline-strong');
-			statusBadge.textContent = badgeText || getModeTag();
-			statusBadge.className = 'font-mono text-[11px] text-mute';
+			statusBadge.textContent = hideIdleBadgeInImageMode ? '' : badgeText || getActiveModeTag();
+			statusBadge.className = hideIdleBadgeInImageMode
+				? 'hidden'
+				: 'truncate font-mono text-[11px] text-mute';
 		}
 	}
 
@@ -301,54 +431,124 @@ export function initTranslator(): void {
 			copyLabel.textContent = '已复制';
 			copyIconDefault.classList.add('hidden');
 			copyIconDone.classList.remove('hidden');
-			copyBtn!.classList.add('text-ink', 'border-hairline-strong');
+			copyBtn.classList.add('text-ink', 'border-hairline-strong');
 		} else {
 			copyLabel.textContent = '复制';
 			copyIconDefault.classList.remove('hidden');
 			copyIconDone.classList.add('hidden');
-			copyBtn!.classList.remove('text-ink', 'border-hairline-strong');
+			copyBtn.classList.remove('text-ink', 'border-hairline-strong');
 		}
 	}
 
-	function updateCopyVisibility(): void {
-		const hasTranslation = currentTranslation.length > 0;
-		copyBtn!.classList.toggle('hidden', !hasTranslation);
+	function updateOutputActionsVisibility(): void {
+		const hasOutput = currentOutput.length > 0;
+		copyBtn.classList.toggle('hidden', !hasOutput);
+
+		const canSendToTranslate =
+			workspaceMode === 'image' &&
+			imageActionMode === 'ocr' &&
+			lastCompletedKind === 'image-ocr' &&
+			currentOutput.trim().length > 0;
+		sendToTranslateBtn.classList.toggle('hidden', !canSendToTranslate);
 	}
 
-	function resetOutputToIdle(): void {
-		currentTranslation = '';
-		outputTextEl!.textContent = '';
-		streamCaret!.classList.add('hidden');
-		outputWrap!.classList.add('hidden');
-		outputError!.classList.add('hidden');
-		outputEmpty!.classList.remove('hidden');
-		outputMeta!.textContent = getModeTag();
-		latencyMeta!.textContent = 'READY';
-		setStatus('idle', getModeTag());
+	function setOcrLoadingVisible(visible: boolean, label?: string): void {
+		ocrLoading.classList.toggle('hidden', !visible);
+		ocrLoading.classList.toggle('flex', visible);
+		if (label) {
+			ocrLoadingText.textContent = label;
+		}
+	}
+
+	function syncWorkspaceUI(): void {
+		const isImage = workspaceMode === 'image' && currentImage !== null;
+		const isOcr = isImage && imageActionMode === 'ocr';
+
+		sourcePaneLabel.textContent = isImage ? 'IMAGE' : 'SOURCE';
+		uploadImageLabel.textContent = isImage ? '换图' : '传图';
+
+		if (focusHintEl) {
+			focusHintEl.style.display = isImage ? 'none' : '';
+		}
+
+		sourceInput.classList.toggle('hidden', isImage);
+		imagePreviewWrap.classList.toggle('hidden', !isImage);
+		imagePreviewWrap.classList.toggle('flex', isImage);
+
+		outputTitleText.classList.toggle('hidden', isImage);
+		imageModeSwitch.classList.toggle('hidden', !isImage);
+		imageModeButtons.forEach((btn) => {
+			btn.setAttribute('aria-pressed', String(btn.dataset.imageMode === imageActionMode));
+		});
+
+		ocrLayoutToggle.classList.toggle('hidden', !isOcr);
+		ocrLayoutToggle.setAttribute(
+			'aria-checked',
+			String(ocrPurpose === 'rich_layout_recognition'),
+		);
+
+		langSelect.disabled = isOcr;
+		styleSelect.disabled = isOcr;
+
+		if (isImage && currentImage) {
+			sourceImagePreview.src = currentImage.previewUrl;
+			sourcePane.dataset.invalid = 'false';
+			charCountEl.classList.remove('text-error', 'font-medium');
+			charCountEl.textContent = `${currentImage.width}×${currentImage.height} · ${formatByteSize(currentImage.uploadSize)}${currentImage.compressed ? ' · 已压缩' : ''}`;
+			clearBtn.classList.remove('hidden');
+			clearBtn.title = '清空并返回文本 (Esc)';
+			sourceFooterHintText.textContent = '替换图片 · Esc 返回文本';
+		} else {
+			sourceImagePreview.removeAttribute('src');
+			clearBtn.title = '清空 (Esc)';
+			sourceFooterHintText.textContent = '文本/截图即时触发';
+			updateSourceMetrics();
+		}
+
+		updateOutputActionsVisibility();
+	}
+
+	function resetOutputToIdle(emptyText?: string): void {
+		currentOutput = '';
+		lastCompletedKind = null;
+		outputTextEl.textContent = '';
+		streamCaret.classList.add('hidden');
+		setOcrLoadingVisible(false);
+		outputWrap.classList.add('hidden');
+		outputError.classList.add('hidden');
+		outputEmptyMsg.textContent = emptyText || '译文或图片识别结果将在此呈现';
+		outputEmpty.classList.remove('hidden');
+		outputMeta.textContent = getActiveModeTag();
+		latencyMeta.textContent = 'READY';
+		setStatus('idle', getActiveModeTag());
 		setCopyButtonState(false);
-		updateCopyVisibility();
+		updateOutputActionsVisibility();
 	}
 
 	function showOutputError(message: string, canRetry: boolean): void {
-		streamCaret!.classList.add('hidden');
-		outputEmpty!.classList.add('hidden');
-		outputWrap!.classList.toggle('hidden', currentTranslation.length === 0);
-		outputErrorMsg!.textContent = message;
-		retryBtn!.classList.toggle('hidden', !canRetry);
-		outputError!.classList.remove('hidden');
+		streamCaret.classList.add('hidden');
+		setOcrLoadingVisible(false);
+		outputEmpty.classList.add('hidden');
+		outputWrap.classList.toggle('hidden', currentOutput.length === 0);
+		outputErrorMsg.textContent = message;
+		retryBtn.classList.toggle('hidden', !canRetry);
+		outputError.classList.remove('hidden');
 		setStatus('error', 'ERROR');
-		latencyMeta!.textContent = canRetry ? 'FAILED' : 'LIMIT EXCEEDED';
-		updateCopyVisibility();
+		latencyMeta.textContent = canRetry ? 'FAILED' : 'INVALID';
+		updateOutputActionsVisibility();
 	}
 
 	function updateSourceMetrics(): boolean {
-		const len = sourceInput!.value.length;
+		if (workspaceMode === 'image' && currentImage) {
+			return true;
+		}
+		const len = sourceInput.value.length;
 		const overLimit = len > MAX_CHARS;
-		charCountEl!.textContent = `${len.toLocaleString()} / ${MAX_CHARS.toLocaleString()}`;
-		charCountEl!.classList.toggle('text-error', overLimit);
-		charCountEl!.classList.toggle('font-medium', overLimit);
-		sourcePane!.dataset.invalid = overLimit ? 'true' : 'false';
-		clearBtn!.classList.toggle('hidden', len === 0);
+		charCountEl.textContent = `${len.toLocaleString()} / ${MAX_CHARS.toLocaleString()}`;
+		charCountEl.classList.toggle('text-error', overLimit);
+		charCountEl.classList.toggle('font-medium', overLimit);
+		sourcePane.dataset.invalid = overLimit ? 'true' : 'false';
+		clearBtn.classList.toggle('hidden', len === 0);
 		return !overLimit;
 	}
 
@@ -363,6 +563,13 @@ export function initTranslator(): void {
 		}
 	}
 
+	function releaseCurrentImage(): void {
+		if (currentImage) {
+			URL.revokeObjectURL(currentImage.previewUrl);
+			currentImage = null;
+		}
+	}
+
 	function updateNetworkIndicator(): void {
 		if (!networkStatus) return;
 		const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
@@ -370,30 +577,19 @@ export function initTranslator(): void {
 	}
 
 	// ------------------------------------------------------------------------
-	// Core Streaming Translation
+	// Core Streaming Translation (Text & Image)
 	// ------------------------------------------------------------------------
-	async function startTranslation(rawText: string): Promise<void> {
-		const trimmed = rawText.trim();
+	async function runStreamTranslation(
+		payload:
+			| { kind: 'text'; text: string }
+			| { kind: 'image-translate'; imageDataUrl: string },
+	): Promise<void> {
 		abortActiveRequest();
 
-		if (!trimmed) {
-			resetOutputToIdle();
-			return;
-		}
-
-		if (rawText.length > MAX_CHARS) {
-			currentTranslation = '';
-			outputTextEl!.textContent = '';
-			showOutputError(
-				`超出 ${MAX_CHARS.toLocaleString()} 字符上限（当前 ${rawText.length.toLocaleString()} 字符），请精简后再试。`,
-				false,
-			);
-			return;
-		}
-
 		if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-			currentTranslation = '';
-			outputTextEl!.textContent = '';
+			currentOutput = '';
+			lastCompletedKind = null;
+			outputTextEl.textContent = '';
 			showOutputError('当前网络已断开，请检查网络连接后重试。', true);
 			return;
 		}
@@ -402,33 +598,39 @@ export function initTranslator(): void {
 		const controller = new AbortController();
 		activeController = controller;
 
-		currentTranslation = '';
-		outputTextEl!.textContent = '';
-		outputEmpty!.classList.add('hidden');
-		outputError!.classList.add('hidden');
-		outputWrap!.classList.remove('hidden');
-		streamCaret!.classList.remove('hidden');
+		currentOutput = '';
+		lastCompletedKind = null;
+		outputTextEl.textContent = '';
+		outputEmpty.classList.add('hidden');
+		outputError.classList.add('hidden');
+		setOcrLoadingVisible(false);
+		outputWrap.classList.remove('hidden');
+		streamCaret.classList.remove('hidden');
 		setCopyButtonState(false);
-		updateCopyVisibility();
-		setStatus('loading', 'CONNECTING…');
-		outputMeta!.textContent = getModeTag();
-		latencyMeta!.textContent = 'STREAMING';
+		updateOutputActionsVisibility();
+		setStatus(
+			'loading',
+			payload.kind === 'image-translate' ? 'READING IMAGE…' : 'CONNECTING…',
+		);
+		outputMeta.textContent = getTranslateModeTag();
+		latencyMeta.textContent = 'STREAMING';
 
 		const startTime = performance.now();
 		let ttftMs: number | null = null;
 
 		try {
+			const requestBody =
+				payload.kind === 'text'
+					? { text: payload.text, targetLang, style: translationStyle }
+					: { imageDataUrl: payload.imageDataUrl, targetLang, style: translationStyle };
+
 			const response = await fetch('/api/translate', {
 				method: 'POST',
 				signal: controller.signal,
 				headers: {
 					'Content-Type': 'application/json',
 				},
-				body: JSON.stringify({
-					text: rawText,
-					targetLang,
-					style: translationStyle,
-				}),
+				body: JSON.stringify(requestBody),
 			});
 
 			if (currentId !== requestSeq) return;
@@ -467,11 +669,11 @@ export function initTranslator(): void {
 					const line = rawLine.trim();
 					if (!line || line.startsWith(':') || !line.startsWith('data:')) continue;
 
-					const payload = line.slice(5).trim();
-					if (payload === '[DONE]') continue;
+					const data = line.slice(5).trim();
+					if (data === '[DONE]') continue;
 
 					try {
-						const parsed = JSON.parse(payload) as {
+						const parsed = JSON.parse(data) as {
 							choices?: Array<{ delta?: { content?: string | null } }>;
 							error?: { message?: string };
 						};
@@ -489,17 +691,17 @@ export function initTranslator(): void {
 							}
 
 							const nearBottom =
-								outputScroll!.scrollHeight -
-									outputScroll!.scrollTop -
-									outputScroll!.clientHeight <
+								outputScroll.scrollHeight -
+									outputScroll.scrollTop -
+									outputScroll.clientHeight <
 								48;
 
-							currentTranslation += chunk;
-							outputTextEl!.textContent = currentTranslation;
-							updateCopyVisibility();
+							currentOutput += chunk;
+							outputTextEl.textContent = currentOutput;
+							updateOutputActionsVisibility();
 
 							if (nearBottom) {
-								outputScroll!.scrollTop = outputScroll!.scrollHeight;
+								outputScroll.scrollTop = outputScroll.scrollHeight;
 							}
 						}
 					} catch {
@@ -508,7 +710,6 @@ export function initTranslator(): void {
 				}
 			}
 
-			// Flush trailing decoder bytes
 			const tail = decoder.decode();
 			if (tail) {
 				buffer += tail;
@@ -516,20 +717,21 @@ export function initTranslator(): void {
 
 			if (currentId !== requestSeq) return;
 
-			streamCaret!.classList.add('hidden');
+			streamCaret.classList.add('hidden');
 			activeController = null;
 
-			if (!currentTranslation) {
+			if (!currentOutput) {
 				showOutputError('翻译服务未返回有效内容，请重试。', true);
 				return;
 			}
 
+			lastCompletedKind = payload.kind;
 			const totalSec = ((performance.now() - startTime) / 1000).toFixed(2);
-			setStatus('done', getModeTag());
-			outputMeta!.textContent = `${currentTranslation.length.toLocaleString()} chars`;
-			latencyMeta!.textContent =
+			setStatus('done', getTranslateModeTag());
+			outputMeta.textContent = `${currentOutput.length.toLocaleString()} chars`;
+			latencyMeta.textContent =
 				ttftMs !== null ? `TTFT ${ttftMs}ms · ${totalSec}s` : `${totalSec}s`;
-			updateCopyVisibility();
+			updateOutputActionsVisibility();
 		} catch (error) {
 			if (currentId !== requestSeq) return;
 			if (
@@ -543,9 +745,193 @@ export function initTranslator(): void {
 		}
 	}
 
-	function scheduleTranslation(immediate: boolean): void {
+	async function startTextTranslation(rawText: string): Promise<void> {
+		const trimmed = rawText.trim();
+		abortActiveRequest();
+
+		if (!trimmed) {
+			resetOutputToIdle();
+			return;
+		}
+
+		if (rawText.length > MAX_CHARS) {
+			currentOutput = '';
+			lastCompletedKind = null;
+			outputTextEl.textContent = '';
+			showOutputError(
+				`超出 ${MAX_CHARS.toLocaleString()} 字符上限（当前 ${rawText.length.toLocaleString()} 字符），请精简后再试。`,
+				false,
+			);
+			return;
+		}
+
+		await runStreamTranslation({ kind: 'text', text: rawText });
+	}
+
+	// ------------------------------------------------------------------------
+	// Core Dedicated Image OCR (/api/ocr -> DeepSeek /v1/tools/ocr)
+	// ------------------------------------------------------------------------
+	async function runImageOcr(image: PreparedImage): Promise<void> {
+		abortActiveRequest();
+
+		if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+			currentOutput = '';
+			lastCompletedKind = null;
+			outputTextEl.textContent = '';
+			showOutputError('当前网络已断开，请检查网络连接后重试。', true);
+			return;
+		}
+
+		const currentId = ++requestSeq;
+		const controller = new AbortController();
+		activeController = controller;
+
+		currentOutput = '';
+		lastCompletedKind = null;
+		outputTextEl.textContent = '';
+		outputEmpty.classList.add('hidden');
+		outputError.classList.add('hidden');
+		outputWrap.classList.add('hidden');
+		streamCaret.classList.add('hidden');
+		setOcrLoadingVisible(
+			true,
+			ocrPurpose === 'rich_layout_recognition'
+				? '正在提取图片文字与版面结构…'
+				: '正在提取图片中的文字…',
+		);
+		setCopyButtonState(false);
+		updateOutputActionsVisibility();
+		setStatus('loading', 'RECOGNIZING…');
+		outputMeta.textContent = getOcrModeTag();
+		latencyMeta.textContent = 'OCR';
+
+		const startTime = performance.now();
+
+		try {
+			const formData = new FormData();
+			formData.append('file', image.blob, image.fileName);
+			formData.append('purpose', ocrPurpose);
+
+			const response = await fetch('/api/ocr', {
+				method: 'POST',
+				signal: controller.signal,
+				body: formData,
+			});
+
+			if (currentId !== requestSeq) return;
+
+			let data: { text?: string; empty?: boolean; error?: string } | null = null;
+			try {
+				data = (await response.json()) as { text?: string; empty?: boolean; error?: string };
+			} catch {
+				data = null;
+			}
+
+			if (!response.ok) {
+				showOutputError(
+					data?.error || 'OCR 文字识别失败，请检查网络或重试。',
+					response.status !== 400,
+				);
+				return;
+			}
+
+			activeController = null;
+			setOcrLoadingVisible(false);
+
+			const text = typeof data?.text === 'string' ? data.text : '';
+			const totalSec = ((performance.now() - startTime) / 1000).toFixed(2);
+
+			if (data?.empty || !text.trim()) {
+				currentOutput = '';
+				lastCompletedKind = null;
+				outputEmptyMsg.textContent = '图片中未检测到可识别的文字';
+				outputEmpty.classList.remove('hidden');
+				outputWrap.classList.add('hidden');
+				setStatus('done', getOcrModeTag());
+				outputMeta.textContent = '0 chars';
+				latencyMeta.textContent = `${totalSec}s`;
+				updateOutputActionsVisibility();
+				return;
+			}
+
+			currentOutput = text;
+			lastCompletedKind = 'image-ocr';
+			outputTextEl.textContent = currentOutput;
+			outputWrap.classList.remove('hidden');
+			outputScroll.scrollTop = 0;
+			setStatus('done', getOcrModeTag());
+			outputMeta.textContent = `${currentOutput.length.toLocaleString()} chars`;
+			latencyMeta.textContent = `${totalSec}s`;
+			updateOutputActionsVisibility();
+		} catch (error) {
+			if (currentId !== requestSeq) return;
+			if (
+				controller.signal.aborted ||
+				(error instanceof DOMException && error.name === 'AbortError')
+			) {
+				return;
+			}
+			activeController = null;
+			showOutputError('OCR 文字识别失败，请检查网络或重试。', true);
+		}
+	}
+
+	function runCurrentImageAction(): void {
+		if (workspaceMode !== 'image' || !currentImage) return;
+		if (imageActionMode === 'ocr') {
+			void runImageOcr(currentImage);
+		} else {
+			void runStreamTranslation({
+				kind: 'image-translate',
+				imageDataUrl: currentImage.dataUrl,
+			});
+		}
+	}
+
+	async function handleImageFile(file: File): Promise<void> {
+		const loadId = ++imageLoadSeq;
+		abortActiveRequest();
+
+		currentOutput = '';
+		lastCompletedKind = null;
+		outputTextEl.textContent = '';
+		outputEmpty.classList.add('hidden');
+		outputError.classList.add('hidden');
+		outputWrap.classList.add('hidden');
+		streamCaret.classList.add('hidden');
+		setOcrLoadingVisible(true, '正在处理图片…');
+		setStatus('loading', 'PREPARING…');
+		latencyMeta.textContent = 'LOADING';
+		updateOutputActionsVisibility();
+
+		try {
+			const prepared = await prepareImageForUpload(file);
+			if (loadId !== imageLoadSeq) {
+				URL.revokeObjectURL(prepared.previewUrl);
+				return;
+			}
+
+			releaseCurrentImage();
+			currentImage = prepared;
+			workspaceMode = 'image';
+			syncWorkspaceUI();
+			runCurrentImageAction();
+		} catch (error) {
+			if (loadId !== imageLoadSeq) return;
+			const message =
+				error instanceof Error && error.message
+					? error.message
+					: '无法处理该图片，请换一张重试。';
+			setOcrLoadingVisible(false);
+			syncWorkspaceUI();
+			showOutputError(message, false);
+		}
+	}
+
+	function scheduleTextTranslation(immediate: boolean): void {
+		if (workspaceMode !== 'text') return;
 		const withinLimit = updateSourceMetrics();
-		const value = sourceInput!.value;
+		const value = sourceInput.value;
 
 		if (!value.trim()) {
 			abortActiveRequest();
@@ -555,8 +941,9 @@ export function initTranslator(): void {
 
 		if (!withinLimit) {
 			abortActiveRequest();
-			currentTranslation = '';
-			outputTextEl!.textContent = '';
+			currentOutput = '';
+			lastCompletedKind = null;
+			outputTextEl.textContent = '';
 			showOutputError(
 				`超出 ${MAX_CHARS.toLocaleString()} 字符上限（当前 ${value.length.toLocaleString()} 字符），请精简后再试。`,
 				false,
@@ -565,7 +952,7 @@ export function initTranslator(): void {
 		}
 
 		if (immediate) {
-			void startTranslation(value);
+			void startTextTranslation(value);
 			return;
 		}
 
@@ -574,12 +961,14 @@ export function initTranslator(): void {
 		}
 		debounceTimer = window.setTimeout(() => {
 			debounceTimer = null;
-			void startTranslation(sourceInput!.value);
+			if (workspaceMode === 'text') {
+				void startTextTranslation(sourceInput.value);
+			}
 		}, DEBOUNCE_MS);
 	}
 
 	// ------------------------------------------------------------------------
-	// Input Events (Paste Immediate + 400ms Debounce + IME Safe)
+	// Input Events (Text Paste + 400ms Debounce + IME Safe)
 	// ------------------------------------------------------------------------
 	sourceInput.addEventListener('compositionstart', () => {
 		isComposing = true;
@@ -587,15 +976,19 @@ export function initTranslator(): void {
 
 	sourceInput.addEventListener('compositionend', () => {
 		isComposing = false;
-		scheduleTranslation(false);
+		scheduleTextTranslation(false);
 	});
 
-	sourceInput.addEventListener('paste', () => {
+	sourceInput.addEventListener('paste', (event) => {
+		if (extractImageFromClipboard(event.clipboardData)) {
+			// Handled by document-level paste listener
+			return;
+		}
 		pastePending = true;
 		queueMicrotask(() => {
 			if (pastePending) {
 				pastePending = false;
-				scheduleTranslation(true);
+				scheduleTextTranslation(true);
 			}
 		});
 	});
@@ -603,60 +996,209 @@ export function initTranslator(): void {
 	sourceInput.addEventListener('input', () => {
 		if (pastePending) {
 			pastePending = false;
-			scheduleTranslation(true);
+			scheduleTextTranslation(true);
 			return;
 		}
 		if (isComposing) {
 			updateSourceMetrics();
 			return;
 		}
-		scheduleTranslation(false);
+		scheduleTextTranslation(false);
 	});
 
-	// Language & style switchers immediately re-translate existing text
+	// ------------------------------------------------------------------------
+	// Global Clipboard Paste (Image Anywhere + Text Return from Image Mode)
+	// ------------------------------------------------------------------------
+	document.addEventListener('paste', (event) => {
+		const imageFile = extractImageFromClipboard(event.clipboardData);
+		if (imageFile) {
+			event.preventDefault();
+			void handleImageFile(imageFile);
+			return;
+		}
+
+		if (workspaceMode === 'image') {
+			const pastedText = event.clipboardData?.getData('text/plain') ?? '';
+			if (pastedText.trim()) {
+				event.preventDefault();
+				imageLoadSeq++;
+				abortActiveRequest();
+				releaseCurrentImage();
+				workspaceMode = 'text';
+				sourceInput.value = pastedText;
+				syncWorkspaceUI();
+				focusSource(false);
+				scheduleTextTranslation(true);
+			}
+		}
+	});
+
+	// ------------------------------------------------------------------------
+	// File Picker & Drag-and-Drop Image Upload
+	// ------------------------------------------------------------------------
+	uploadImageBtn.addEventListener('click', () => {
+		imageFileInput.click();
+	});
+
+	imageFileInput.addEventListener('change', () => {
+		const file = imageFileInput.files?.[0];
+		imageFileInput.value = '';
+		if (file) {
+			void handleImageFile(file);
+		}
+	});
+
+	let dragDepth = 0;
+
+	function setDraggingState(dragging: boolean): void {
+		workspaceCard.dataset.dragging = dragging ? 'true' : 'false';
+		dropOverlay.classList.toggle('hidden', !dragging);
+		dropOverlay.classList.toggle('flex', dragging);
+	}
+
+	function hasFilePayload(event: DragEvent): boolean {
+		const types = event.dataTransfer?.types;
+		if (!types) return false;
+		return Array.from(types).includes('Files');
+	}
+
+	document.addEventListener('dragenter', (event) => {
+		if (!hasFilePayload(event)) return;
+		event.preventDefault();
+		dragDepth++;
+		setDraggingState(true);
+	});
+
+	document.addEventListener('dragover', (event) => {
+		if (!hasFilePayload(event)) return;
+		event.preventDefault();
+		if (event.dataTransfer) {
+			event.dataTransfer.dropEffect = 'copy';
+		}
+	});
+
+	document.addEventListener('dragleave', (event) => {
+		if (dragDepth <= 0) return;
+		event.preventDefault();
+		dragDepth = Math.max(0, dragDepth - 1);
+		if (dragDepth === 0) {
+			setDraggingState(false);
+		}
+	});
+
+	document.addEventListener('drop', (event) => {
+		if (!hasFilePayload(event)) return;
+		event.preventDefault();
+		dragDepth = 0;
+		setDraggingState(false);
+
+		const file = event.dataTransfer?.files?.[0];
+		if (file) {
+			void handleImageFile(file);
+		}
+	});
+
+	// ------------------------------------------------------------------------
+	// Mode, Language, Style & OCR Layout Switchers
+	// ------------------------------------------------------------------------
+	imageModeButtons.forEach((btn) => {
+		btn.addEventListener('click', () => {
+			const mode = normalizeImageActionMode(btn.dataset.imageMode);
+			if (mode === imageActionMode) return;
+			imageActionMode = mode;
+			writeStorage(STORAGE_KEYS.imageMode, imageActionMode);
+			syncWorkspaceUI();
+			if (workspaceMode === 'image' && currentImage) {
+				runCurrentImageAction();
+			}
+		});
+	});
+
+	ocrLayoutToggle.addEventListener('click', () => {
+		ocrPurpose =
+			ocrPurpose === 'rich_layout_recognition'
+				? 'text_recognition'
+				: 'rich_layout_recognition';
+		writeStorage(STORAGE_KEYS.ocrPurpose, ocrPurpose);
+		syncWorkspaceUI();
+		if (workspaceMode === 'image' && imageActionMode === 'ocr' && currentImage) {
+			void runImageOcr(currentImage);
+		}
+	});
+
 	langSelect.addEventListener('change', () => {
 		targetLang = normalizeTargetLang(langSelect.value);
 		writeStorage(STORAGE_KEYS.lang, targetLang);
-		outputMeta.textContent = getModeTag();
+		if (workspaceMode === 'image') {
+			if (imageActionMode === 'translate' && currentImage) {
+				runCurrentImageAction();
+			}
+			return;
+		}
+		outputMeta.textContent = getTranslateModeTag();
 		if (sourceInput.value.trim()) {
-			scheduleTranslation(true);
+			scheduleTextTranslation(true);
 		} else {
-			setStatus('idle', getModeTag());
+			setStatus('idle', getTranslateModeTag());
 		}
 	});
 
 	styleSelect.addEventListener('change', () => {
 		translationStyle = normalizeStyle(styleSelect.value);
 		writeStorage(STORAGE_KEYS.style, translationStyle);
-		outputMeta.textContent = getModeTag();
+		if (workspaceMode === 'image') {
+			if (imageActionMode === 'translate' && currentImage) {
+				runCurrentImageAction();
+			}
+			return;
+		}
+		outputMeta.textContent = getTranslateModeTag();
 		if (sourceInput.value.trim()) {
-			scheduleTranslation(true);
+			scheduleTextTranslation(true);
 		} else {
-			setStatus('idle', getModeTag());
+			setStatus('idle', getTranslateModeTag());
 		}
 	});
 
 	// ------------------------------------------------------------------------
-	// Clear, Copy & Retry Actions
+	// Clear, Copy, Retry & OCR-to-Translate Actions
 	// ------------------------------------------------------------------------
 	function focusSource(selectAll: boolean): void {
-		sourceInput!.focus({ preventScroll: true });
-		if (selectAll && sourceInput!.value.length > 0) {
-			sourceInput!.select();
+		if (workspaceMode !== 'text') return;
+		sourceInput.focus({ preventScroll: true });
+		if (selectAll && sourceInput.value.length > 0) {
+			sourceInput.select();
 		}
 	}
 
 	function clearAll(): void {
+		imageLoadSeq++;
 		abortActiveRequest();
-		sourceInput!.value = '';
-		updateSourceMetrics();
+		releaseCurrentImage();
+		workspaceMode = 'text';
+		sourceInput.value = '';
+		syncWorkspaceUI();
 		resetOutputToIdle();
 		focusSource(false);
 	}
 
+	function sendOcrToTranslate(): void {
+		const extracted = currentOutput.trim();
+		if (!extracted) return;
+
+		imageLoadSeq++;
+		abortActiveRequest();
+		releaseCurrentImage();
+		workspaceMode = 'text';
+		sourceInput.value = extracted;
+		syncWorkspaceUI();
+		focusSource(false);
+		scheduleTextTranslation(true);
+	}
+
 	async function triggerCopy(): Promise<void> {
-		if (!currentTranslation) return;
-		const ok = await copyText(currentTranslation);
+		if (!currentOutput) return;
+		const ok = await copyText(currentOutput);
 		if (!ok) return;
 
 		setCopyButtonState(true);
@@ -673,13 +1215,19 @@ export function initTranslator(): void {
 		clearAll();
 	});
 
+	sendToTranslateBtn.addEventListener('click', () => {
+		sendOcrToTranslate();
+	});
+
 	copyBtn.addEventListener('click', () => {
 		void triggerCopy();
 	});
 
 	retryBtn.addEventListener('click', () => {
-		if (sourceInput.value.trim()) {
-			void startTranslation(sourceInput.value);
+		if (workspaceMode === 'image' && currentImage) {
+			runCurrentImageAction();
+		} else if (sourceInput.value.trim()) {
+			void startTextTranslation(sourceInput.value);
 		}
 	});
 
@@ -702,7 +1250,7 @@ export function initTranslator(): void {
 	);
 
 	function handleReturnToApp(): void {
-		// If the user re-entered the window by directly clicking the output pane or header controls, don't steal focus
+		if (workspaceMode !== 'text') return;
 		if (Date.now() - lastNonSourcePointerDown < 120) {
 			return;
 		}
@@ -752,41 +1300,48 @@ export function initTranslator(): void {
 			activeEl instanceof HTMLSelectElement ||
 			Boolean(activeEl?.isContentEditable);
 
-		// 1. Ctrl/Cmd + K -> Quick-focus input box from anywhere
+		// 1. Ctrl/Cmd + K -> Quick-focus input box in text mode
 		if (mod && !event.shiftKey && !event.altKey && key.toLowerCase() === 'k') {
-			event.preventDefault();
-			focusSource(true);
+			if (workspaceMode === 'text') {
+				event.preventDefault();
+				focusSource(true);
+			}
 			return;
 		}
 
-		// 2. `/` when not typing in a form field -> Quick-focus input box
+		// 2. `/` when not typing in a form field -> Quick-focus input box in text mode
 		if (!mod && !event.altKey && key === '/' && !inFormField) {
-			event.preventDefault();
-			focusSource(true);
+			if (workspaceMode === 'text') {
+				event.preventDefault();
+				focusSource(true);
+			}
 			return;
 		}
 
-		// 3. Esc -> Clear source & output and focus input
+		// 3. Esc -> Clear source/image & output and focus text input
 		if (key === 'Escape' && !mod && !event.altKey) {
 			event.preventDefault();
 			clearAll();
 			return;
 		}
 
-		// 4. Ctrl/Cmd + Shift + C -> Copy full translation
+		// 4. Ctrl/Cmd + Shift + C -> Copy full translation or OCR text
 		if (mod && event.shiftKey && !event.altKey && key.toLowerCase() === 'c') {
-			if (currentTranslation) {
+			if (currentOutput) {
 				event.preventDefault();
 				void triggerCopy();
 			}
 			return;
 		}
 
-		// 5. Ctrl/Cmd + Enter -> Force immediate re-translate
+		// 5. Ctrl/Cmd + Enter -> Force immediate re-run (text translate or current image action)
 		if (mod && key === 'Enter') {
-			if (sourceInput.value.trim()) {
+			if (workspaceMode === 'image' && currentImage) {
 				event.preventDefault();
-				scheduleTranslation(true);
+				runCurrentImageAction();
+			} else if (sourceInput.value.trim()) {
+				event.preventDefault();
+				scheduleTextTranslation(true);
 			}
 		}
 	});
@@ -796,12 +1351,8 @@ export function initTranslator(): void {
 	window.addEventListener('offline', updateNetworkIndicator);
 
 	// Initial bootstrap
-	updateSourceMetrics();
+	syncWorkspaceUI();
 	resetOutputToIdle();
 	updateNetworkIndicator();
-
-	if (document.activeElement === document.body) {
-		focusSource(false);
-	}
 	updateFocusHint();
 }
