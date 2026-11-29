@@ -3,7 +3,7 @@
   "framework": "astro",
   "installCommand": "pnpm install --frozen-lockfile",
   "buildCommand": "pnpm build",
-  "regions": ["sfo1"],
+  "regions": ["hkg1"],
   "headers": [
     {
       "source": "/(.*)",
